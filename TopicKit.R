@@ -165,7 +165,7 @@ makeFilterTokens <- function(file, pos, entities=F, project=set.project, dir=pas
 # This function automates the creation of stoplists. Set entity="person" or "location". Or use do.stopwords().
 tk.filter.name <- function(project=set.project, file, kind="person"){
   if (!file.exists(paste(project,"entities",sep="/"))) {dir.create(paste(project, "entities", sep="/"))}
-  if (!file.exists(paste(project,"/entities/",kind,"-",file))) {
+  if (!file.exists(paste(project,"/entities/",kind,"-",file,sep=""))) {
     startfile <- paste(paste(project, "texts/", sep="/"),file,sep="")
     txt <- as.String(readLines(startfile))
     wordfilter <- NLP::annotate(txt, list(Maxent_Sent_Token_Annotator(), Maxent_Word_Token_Annotator(), Maxent_Entity_Annotator(kind = kind)))
@@ -233,7 +233,7 @@ do.preparation <- function(project=set.project, pos=set.pos, chunksize=set.chunk
     if (!file.exists(paste(tk.dir,file,sep="/"))) {
       library(NLP)
       library(openNLP)
-      if (pos=="") {
+      if (length(pos) == 1 && pos == "") {
         file.copy(from=paste(project,"/txt/",file,sep=""), to=paste(project,"/txt-/",file,sep=""), overwrite = T, recursive = F, copy.mode = TRUE)
       } else {
           makeFilterTokens(file=file, pos=pos, dir=tk.dir, entities="both", project=project)
@@ -262,23 +262,23 @@ do.model <- function(project=set.project,k=set.k,pos=set.pos,wordclouds=T,stabil
   # Set data.dir to the directory with data.
   data.dir <- tk.dir
   # Ready the directory for word clouds
-  if (!file.exists(paste(set.project,"plots",sep="/"))){
-    dir.create(paste(set.project,"plots",sep="/"))
+  if (!file.exists(paste(project,"plots",sep="/"))){
+    dir.create(paste(project,"plots",sep="/"))
   }
   docs <- loadDocuments(data.dir)# from Audenaert's import.R
   # Compile words to the stop list from a few different places
-  if (file.exists(paste(set.project,"entities",sep="/"))) {
-    for (file in list.files(paste(set.project,"entities",sep="/"))) {
-      thisfile <- paste(set.project,"entities",file,sep="/")
+  if (file.exists(paste(project,"entities",sep="/"))) {
+    for (file in list.files(paste(project,"entities",sep="/"))) {
+      thisfile <- paste(project,"entities",file,sep="/")
       set.stops <- c(set.stops, readLines(thisfile))
     }
   }
   set.stops <- c(set.stops, readLines("stopwords.txt"))
   set.stops <- unique(tolower(set.stops))
-  fileConn <- file(paste(set.project,"tk-stops.txt",sep="/"))
+  fileConn <- file(paste(project,"tk-stops.txt",sep="/"))
   writeLines(set.stops, fileConn)
   close(fileConn)
-  stoplist <<- paste(set.project,"tk-stops.txt",sep="/")
+  stoplist <<- paste(project,"tk-stops.txt",sep="/")
   # Train a document model with topics numbering as much as set.k, ignoring stop words
   model <<- trainSimpleLDAModel(docs, k, stoplist=stoplist)# from Audenaert's example1.R which I've renamed to lda.R
   # Print wordclouds for easy visualization.
@@ -307,7 +307,7 @@ do.model <- function(project=set.project,k=set.k,pos=set.pos,wordclouds=T,stabil
   t.end <<- ncol(tk.topics)
   # Add useful labels to the topics.
   tk.topwords <<- c()
-  for (topic in 1:set.k) {
+  for (topic in 1:k) {
     tk.topwords[topic] <<- paste(names(model$getTopic(topic)$getWords(5)), collapse=", ")
   }
   attr(tk.topics, "variable.labels")[t.start:t.end] <<- tk.topwords
@@ -324,7 +324,7 @@ do.model <- function(project=set.project,k=set.k,pos=set.pos,wordclouds=T,stabil
     tempdata <- t(tempdata)
     colnames(tempdata) <- tempnames
     rownames(tempdata) <- paste(gsub("Topic ", "", rownames(tempdata)), tk.topwords, sep=". ")
-    write.csv(tempdata,file=paste(set.project,"/topics-by-",factorname,".csv",sep=""))
+    write.csv(tempdata,file=paste(project,"/topics-by-",factorname,".csv",sep=""))
     # Add a special visualization for binary factors.
     if (nrow(tk.topics.by[[factorname]])==2) {
       do.comparison(factorname,tk.topics.by[[factorname]][1,1],tk.topics.by[[factorname]][2,1],k=k)
@@ -332,9 +332,9 @@ do.model <- function(project=set.project,k=set.k,pos=set.pos,wordclouds=T,stabil
     rm(factorname,tempdata)
   }
   # Export a master CSV file for analysis.
-  write.csv(tk.topics, file=paste(set.project,"/topics",paste(set.pos,collapse="-"),".csv",sep=""))
+  write.csv(tk.topics, file=paste(project,"/topics",paste(pos,collapse="-"),".csv",sep=""))
   View(tk.topics)
-  tk.topics.subset.begin <- ncol(tk.topics)-set.k+1
+  tk.topics.subset.begin <- ncol(tk.topics)-k+1
   tk.topics.subset <<- tk.topics[,c(2,tk.topics.subset.begin:ncol(tk.topics))]
   # tk.topics.subset[1] <<- with(tk.topics.subset, reorder(tk.topics.subset[1], tk.topics.subset[2])) # might be nice to reorder, if I could get it to work
   tk.topics.subset.m <<- melt(tk.topics.subset)
@@ -357,7 +357,7 @@ do.model <- function(project=set.project,k=set.k,pos=set.pos,wordclouds=T,stabil
   heatmap <- heatmap + scale_x_discrete(expand = c(0,0))
   heatmap <- heatmap + theme(legend.position="none", axis.ticks=element_blank(), axis.text.x=element_text(size=base_size*0.75, angle=270, hjust = 0, colour="grey50"))
   print(heatmap)
-  pdf(paste(set.project,"/heatmap", ".pdf", sep=""))
+  pdf(paste(project,"/heatmap", ".pdf", sep=""))
   print(heatmap)
   dev.off()
   message.last <- "Next, run do.comparison(). Be sure to specify what you would like to compare, in the following format: \n do.comparison(\"sex\",\"f\",\"m\")."
@@ -379,7 +379,7 @@ do.wordclouds <- function(){
 do.comparison <- function(factorname,compare,compare2=paste("not ",compare,sep=""),k=set.k,limit=k,project=set.project){
   # library(reshape2)
   # library(scales)
-  otheraverage <<- t(data.frame(colMeans(subset(tk.topics.by[[factorname]][2:ncol(tk.topics.by[[factorname]])]), factorname!=compare)))
+  otheraverage <<- t(data.frame(colMeans(tk.topics.by[[factorname]][tk.topics.by[[factorname]][[factorname]] != compare, 2:ncol(tk.topics.by[[factorname]]), drop = FALSE])))
   otheraverage <<- cbind(factorname = paste("not ",compare,sep=""),otheraverage)
   colnames(otheraverage)[1] <<- factorname
   rownames(otheraverage) <<- NULL
@@ -401,7 +401,7 @@ do.comparison <- function(factorname,compare,compare2=paste("not ",compare,sep="
   melted <<- cbind(melted,topicavg)
   melted <<- melted[order(-topicavg),]
   limiter <<- limit*2
-  topicnums <<- set.k*2
+  topicnums <<- k*2
   bottomlimit <<- topicnums-limiter+1
   supermelted <<- melted[c(1:limiter),]
   submelted <<- melted[c(bottomlimit:topicnums),]
@@ -416,7 +416,7 @@ do.comparison <- function(factorname,compare,compare2=paste("not ",compare,sep="
   #dist <- dist + scale_fill_manual(values=c("springgreen","palevioletred1"))
   dist <- dist + geom_point(data=subset(glacier,glacier[,1]==compare2), mapping=aes(y=topicavg), shape=4, show.legend = F)
   print(dist)
-  pdf(paste(set.project,"/", compare, " vs ", compare2, ".pdf", sep=""))
+  pdf(paste(project,"/", compare, " vs ", compare2, ".pdf", sep=""))
   print(dist)
   dev.off()
 }
